@@ -1,0 +1,17 @@
+# Before applying: set SITE_URL to the real public origin and pin newTag to a
+# release or sha- tag.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - target:
+      kind: ConfigMap
+      name: waxora-config
+    patch: |-
+      - op: add
+        path: /data/SITE_URL
+        value: https://waxora.example.com
+images:
+  - name: ghcr.io/wanguinyiha/waxora
+    newTag: latest

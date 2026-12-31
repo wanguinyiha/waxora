@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { isRateLimited, RATE_LIMIT_MESSAGE } from "@/lib/abuse-protection";
+import { HONEYPOT_FIELD } from "@/lib/honeypot";
 import { sendContactAdminNotification, sendContactConfirmation } from "@/lib/email";
 import { contactReasons, type FormSubmissionState } from "@/lib/contact";
 
@@ -24,6 +26,10 @@ export async function submitContactMessage(
   _prevState: FormSubmissionState,
   formData: FormData
 ): Promise<FormSubmissionState> {
+  if (getTrimmedString(formData, HONEYPOT_FIELD)) {
+    return { error: null, success: true };
+  }
+
   const customerName = getTrimmedString(formData, "name");
   const customerEmail = getTrimmedString(formData, "email");
   const customerPhone = getTrimmedString(formData, "phone");
@@ -51,6 +57,10 @@ export async function submitContactMessage(
       error: "Message must be between 10 and 4000 characters.",
       success: false,
     };
+  }
+
+  if (await isRateLimited("contact")) {
+    return { error: RATE_LIMIT_MESSAGE, success: false };
   }
 
   const supabase = await createClient();

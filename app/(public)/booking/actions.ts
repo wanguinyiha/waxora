@@ -6,10 +6,13 @@ import {
   checkBookingSlotAvailability,
   createManagementToken,
   getBookingDateBounds,
+  getManagementPath,
   getManagementUrl,
   hashManagementToken,
 } from "@/lib/booking-management";
+import { isRateLimited, RATE_LIMIT_MESSAGE } from "@/lib/abuse-protection";
 import {
+  BOOKING_OVERLAP_CODE,
   formatTimeForInput,
   getDateTimeInTimeZone,
   isValidDateString,
@@ -27,9 +30,14 @@ type CreateBookingInput = {
   notes: string | null;
   appointmentDate: string;
   startTime: string;
+  honeypot: string;
 };
 
 export async function createBooking(input: CreateBookingInput) {
+  if (input.honeypot) {
+    return { error: "Could not save your booking. Please try again.", managementUrl: null };
+  }
+
   const customerName = input.customerName.trim();
   const customerEmail = input.customerEmail.trim();
   const customerPhone = input.customerPhone.trim();
@@ -108,6 +116,10 @@ export async function createBooking(input: CreateBookingInput) {
     return { error: availability.error, managementUrl: null };
   }
 
+  if (await isRateLimited("booking")) {
+    return { error: RATE_LIMIT_MESSAGE, managementUrl: null };
+  }
+
   const managementToken = createManagementToken();
   const managementTokenExpiresAt = new Date(
     Date.now() + 90 * 24 * 60 * 60 * 1000
@@ -126,11 +138,15 @@ export async function createBooking(input: CreateBookingInput) {
     management_token_expires_at: managementTokenExpiresAt,
   });
 
+  if (error?.code === BOOKING_OVERLAP_CODE) {
+    return { error: "That time has just been booked.", managementUrl: null };
+  }
+
   if (error) {
+    console.error("Failed to save booking:", error);
     return { error: "Could not save your booking. Please try again.", managementUrl: null };
   }
 
-  const managementUrl = await getManagementUrl(managementToken);
   await sendBookingConfirmation({
     customerName,
     customerEmail,
@@ -138,8 +154,8 @@ export async function createBooking(input: CreateBookingInput) {
     appointmentDate: input.appointmentDate,
     startTime,
     endTime,
-    managementUrl,
+    managementUrl: getManagementUrl(managementToken),
   });
 
-  return { error: null, managementUrl };
+  return { error: null, managementUrl: getManagementPath(managementToken) };
 }

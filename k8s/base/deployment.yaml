@@ -65,10 +65,10 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 30
-          # ready: safe to send traffic to this pod
+          # ready: safe to send traffic to this pod (Supabase is reachable)
           readinessProbe:
             httpGet:
-              path: /api/health
+              path: /api/ready
               port: http
             periodSeconds: 10
             timeoutSeconds: 3

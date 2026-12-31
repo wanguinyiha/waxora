@@ -19,7 +19,7 @@ export async function updateManagedAppointment(
   const result = await updateBookingForManagement(token, input);
 
   if (!result.error && result.booking && result.changed) {
-    const managementUrl = await getManagementUrl(token);
+    const managementUrl = getManagementUrl(token);
     await sendBookingRescheduled({
       customerName: result.booking.customer_name,
       customerEmail: result.booking.customer_email,
@@ -39,7 +39,7 @@ export async function cancelManagedAppointment(token: string) {
   const result = await cancelBookingForManagement(token);
 
   if (!result.error && result.booking) {
-    const managementUrl = await getManagementUrl(token);
+    const managementUrl = getManagementUrl(token);
     await sendBookingCancelled({
       customerName: result.booking.customer_name,
       customerEmail: result.booking.customer_email,

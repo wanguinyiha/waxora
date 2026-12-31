@@ -1,6 +1,8 @@
 export const CUSTOMER_CHANGE_WINDOW_HOURS = 24;
 export const DEFAULT_BUSINESS_TIMEZONE = "Africa/Nairobi";
 export const ACTIVE_BOOKING_STATUSES = ["pending", "confirmed"] as const;
+/** Postgres exclusion_violation, raised by the bookings_no_overlap constraint. */
+export const BOOKING_OVERLAP_CODE = "23P01";
 
 export function getBusinessTimeZone(): string {
   return (

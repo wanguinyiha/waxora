@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import HoneypotInput from "@/components/HoneypotInput";
 import { submitReview } from "./actions";
 import type { FormSubmissionState } from "@/lib/contact";
 
@@ -46,6 +47,7 @@ export default function ReviewForm() {
 
   return (
     <form action={formAction} className="flex flex-col gap-4 text-left">
+      <HoneypotInput />
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm" htmlFor="review-name">
           Name

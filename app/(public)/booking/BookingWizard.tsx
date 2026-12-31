@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { createBooking } from "./actions";
+import HoneypotInput from "@/components/HoneypotInput";
 import {
   formatAppointmentDate,
   formatTimeForDisplay,
@@ -34,6 +35,7 @@ export default function BookingWizard({
   const [submitted, setSubmitted] = useState(false);
   const [managementUrl, setManagementUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [honeypot, setHoneypot] = useState("");
 
   const selectedServices = useMemo(
     () => services.filter((s) => selectedSlugs.includes(s.slug)),
@@ -86,6 +88,7 @@ export default function BookingWizard({
       notes: form.notes || null,
       appointmentDate: selectedDate,
       startTime: selectedTime,
+      honeypot,
     });
 
     if (result.error) {
@@ -280,6 +283,7 @@ export default function BookingWizard({
           }}
           className="mt-8 flex flex-col gap-4"
         >
+          <HoneypotInput value={honeypot} onChange={setHoneypot} />
           <label className="flex flex-col gap-1.5 text-sm">
             Full name
             <input

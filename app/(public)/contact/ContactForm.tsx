@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import HoneypotInput from "@/components/HoneypotInput";
 import { submitContactMessage } from "./actions";
 import { contactReasons, type FormSubmissionState } from "@/lib/contact";
 
@@ -28,6 +29,7 @@ export default function ContactForm() {
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
+      <HoneypotInput />
       <label className="flex flex-col gap-1.5 text-sm" htmlFor="contact-name">
         Name
         <input
