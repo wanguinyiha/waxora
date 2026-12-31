@@ -10,6 +10,7 @@ export const appEnv = {
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "stub-publishable-key",
   SUPABASE_SERVICE_ROLE_KEY: "stub-service-role-key",
   SITE_URL: APP_URL,
+  CRON_SECRET: "stub-cron-secret",
   // Nothing listens on port 1: also checks that a mail outage keeps bookings.
   SMTP_HOST: "127.0.0.1",
   SMTP_PORT: "1",

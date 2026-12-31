@@ -1,4 +1,5 @@
 // Just enough of Supabase's REST API for the smoke test.
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { STUB_PORT } from "./env.mjs";
 
@@ -22,33 +23,62 @@ const tables = {
     is_open: true,
   })),
 };
-const inserts = [];
 
-createServer((request, response) => {
+const operators = {
+  eq: (value, wanted) => value === wanted,
+  lt: (value, wanted) => value < wanted,
+  gt: (value, wanted) => value > wanted,
+  lte: (value, wanted) => value <= wanted,
+  in: (value, wanted) =>
+    wanted.slice(1, -1).replaceAll('"', "").split(",").includes(value),
+};
+
+function matches(row, params) {
+  return [...params].every(([column, filter]) => {
+    const dot = filter.indexOf(".");
+    const test = operators[filter.slice(0, dot)];
+    // Parameters that are not filters (select, order, limit) match everything.
+    return !test || test(String(row[column]), filter.slice(dot + 1));
+  });
+}
+
+createServer(async (request, response) => {
   const url = new URL(request.url, "http://stub");
   const send = (status, body) => {
     response.writeHead(status, { "content-type": "application/json" });
     response.end(JSON.stringify(body));
   };
 
-  if (url.pathname === "/__inserts") return send(200, inserts);
-
-  const table = url.pathname.replace("/rest/v1/", "");
-
-  if (request.method === "POST") {
-    let body = "";
-    request.on("data", (chunk) => (body += chunk));
-    request.on("end", () => {
-      inserts.push({ table, row: JSON.parse(body) });
-      send(201, []);
-    });
-    return;
+  if (url.pathname.startsWith("/__tables/")) {
+    return send(200, tables[url.pathname.slice("/__tables/".length)] ?? []);
   }
 
-  const day = url.searchParams.get("day_of_week")?.replace("eq.", "");
-  const rows = (tables[table] ?? []).filter(
-    (row) => day === undefined || String(row.day_of_week) === day
+  const table = url.pathname.replace("/rest/v1/", "");
+  const rows = (tables[table] ?? []).filter((row) =>
+    matches(row, url.searchParams)
   );
+  let body = "";
+  for await (const chunk of request) body += chunk;
+
+  if (request.method === "POST") {
+    (tables[table] ??= []).push({
+      id: randomUUID(),
+      attempts: 0,
+      next_attempt_at: new Date().toISOString(),
+      ...JSON.parse(body),
+    });
+    return send(201, []);
+  }
+
+  if (request.method === "PATCH") {
+    rows.forEach((row) => Object.assign(row, JSON.parse(body)));
+    return send(200, rows);
+  }
+
+  if (request.method === "DELETE") {
+    tables[table] = (tables[table] ?? []).filter((row) => !rows.includes(row));
+    return send(200, rows);
+  }
 
   // `.single()` asks for one object rather than an array.
   if (request.headers.accept?.includes("vnd.pgrst.object")) {

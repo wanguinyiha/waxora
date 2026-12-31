@@ -1,5 +1,10 @@
 import nodemailer from "nodemailer";
 import { formatAppointmentDate } from "@/lib/booking-policy";
+import {
+  queueBookingEmail,
+  type BookingEmailInput,
+  type BookingEmailKind,
+} from "@/lib/email-outbox";
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
@@ -14,16 +19,6 @@ const transporter = nodemailer.createTransport({
     pass: process.env.SMTP_PASSWORD,
   },
 });
-
-type BookingEmailInput = {
-  customerName: string;
-  customerEmail: string;
-  serviceName: string;
-  appointmentDate: string;
-  startTime: string;
-  endTime: string;
-  managementUrl?: string;
-};
 
 type ContactEmailInput = {
   customerName: string;
@@ -87,7 +82,7 @@ function managementLinkBlock(managementUrl?: string) {
   `;
 }
 
-export async function sendBookingConfirmation(input: BookingEmailInput) {
+async function deliverBookingConfirmation(input: BookingEmailInput) {
   const date = formatDate(input.appointmentDate);
 
   try {
@@ -184,7 +179,7 @@ export async function sendContactConfirmation(input: ContactEmailInput) {
   }
 }
 
-export async function sendBookingConfirmed(input: BookingEmailInput) {
+async function deliverBookingConfirmed(input: BookingEmailInput) {
   const date = formatDate(input.appointmentDate);
 
   try {
@@ -213,7 +208,7 @@ export async function sendBookingConfirmed(input: BookingEmailInput) {
   }
 }
 
-export async function sendBookingRescheduled(input: BookingEmailInput) {
+async function deliverBookingRescheduled(input: BookingEmailInput) {
   const date = formatDate(input.appointmentDate);
 
   try {
@@ -241,7 +236,7 @@ export async function sendBookingRescheduled(input: BookingEmailInput) {
   }
 }
 
-export async function sendBookingCancelled(input: BookingEmailInput) {
+async function deliverBookingCancelled(input: BookingEmailInput) {
   const date = formatDate(input.appointmentDate);
 
   try {
@@ -269,3 +264,33 @@ export async function sendBookingCancelled(input: BookingEmailInput) {
     return { error: "Failed to send email." };
   }
 }
+
+const bookingEmails = {
+  received: deliverBookingConfirmation,
+  confirmed: deliverBookingConfirmed,
+  rescheduled: deliverBookingRescheduled,
+  cancelled: deliverBookingCancelled,
+};
+
+/** One delivery attempt, without queueing. Used by the retry job. */
+export function deliverBookingEmail(
+  kind: BookingEmailKind,
+  input: BookingEmailInput
+) {
+  return bookingEmails[kind](input);
+}
+
+async function sendOrQueue(kind: BookingEmailKind, input: BookingEmailInput) {
+  const result = await deliverBookingEmail(kind, input);
+  if (result.error) await queueBookingEmail(kind, input);
+  return result;
+}
+
+export const sendBookingConfirmation = (input: BookingEmailInput) =>
+  sendOrQueue("received", input);
+export const sendBookingConfirmed = (input: BookingEmailInput) =>
+  sendOrQueue("confirmed", input);
+export const sendBookingRescheduled = (input: BookingEmailInput) =>
+  sendOrQueue("rescheduled", input);
+export const sendBookingCancelled = (input: BookingEmailInput) =>
+  sendOrQueue("cancelled", input);
