@@ -28,9 +28,24 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
 
+  smoke:
+    name: playwright smoke test
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Runs against a local stub, so no secrets or repository variables needed.
+      - run: npm run test:e2e
+
   image:
     name: build + push image
-    needs: verify
+    needs: smoke
     runs-on: ubuntu-latest
     permissions:
       contents: read
