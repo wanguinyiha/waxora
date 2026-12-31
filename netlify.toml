@@ -1,0 +1,8 @@
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+# Netlify's Next.js adapter. Without it the raw .next folder is published as
+# static files: every page returns 404 and build output is downloadable.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
