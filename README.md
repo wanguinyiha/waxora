@@ -111,14 +111,13 @@ Booking, contact and review forms have a hidden honeypot field and allow 5 submi
 
 ## 3. Kubernetes
 
-Manifests in `k8s/` (apply order is fixed by the `00-` prefix):
+Manifests use Kustomize:
 
-| File | Purpose |
+| Path | Purpose |
 | --- | --- |
-| `k8s/00-namespace.yaml` | `waxora` namespace (must be applied first) |
-| `k8s/configmap.yaml` | non-secret `NEXT_PUBLIC_*` runtime config |
-| `k8s/deployment.yaml` | 2-replica `Deployment`, probes, resource requests/limits, security context |
-| `k8s/service.yaml` | `ClusterIP` Service, `80 → 3000` |
+| `k8s/base/` | namespace, ConfigMap, 2-replica `Deployment` (probes, resources, security context), `ClusterIP` Service `80 → 3000` |
+| `k8s/overlays/local/` | `SITE_URL` for `kubectl port-forward` |
+| `k8s/overlays/prod/` | production `SITE_URL` and image tag (edit both before applying) |
 
 **No Secret manifest is committed on purpose.** Create it out-of-band:
 
@@ -131,23 +130,19 @@ kubectl create secret generic waxora-secrets -n waxora \
 ### Local (Docker Desktop) smoke test
 
 ```bash
-kubectl apply -f k8s/                 # image ghcr.io/wanguinyiha/waxora:latest pulls anonymously (package is Public)
+kubectl apply -k k8s/overlays/local   # image ghcr.io/wanguinyiha/waxora:latest pulls anonymously (package is Public)
 kubectl create secret generic waxora-secrets -n waxora \
   --from-literal=SUPABASE_SERVICE_ROLE_KEY=... --from-literal=SMTP_PASSWORD=...
 kubectl rollout status deployment/waxora -n waxora
 kubectl port-forward svc/waxora 8080:80 -n waxora
 ```
 
-To iterate on a local build instead, point the Deployment at it — Docker Desktop shares its image store with the cluster, so `waxora:latest` is pullable with `imagePullPolicy: IfNotPresent`:
-
-```bash
-kubectl set image deployment/waxora waxora=waxora:latest -n waxora
-```
+To iterate on a local build instead, add `newName: waxora` under `images:` in the local overlay and re-apply — Docker Desktop shares its image store with the cluster, so `waxora:latest` is usable with `imagePullPolicy: IfNotPresent`.
 
 ### Production notes
 
-- **Registry**: CI publishes to `ghcr.io/<owner>/<repo>` (see §4), then `kubectl set image deployment/waxora waxora=ghcr.io/<owner>/<repo>:<tag> -n waxora`. This package is currently **Public** (anonymous pull verified from the cluster); if you make it private, add an `imagePullSecret` — a commented example is in `deployment.yaml`.
-- **Ingress/TLS**: no Ingress manifest is shipped — add one for your controller (`nginx-ingress`, `traefik`, cloud LB) terminating TLS and forwarding to `svc/waxora`. Set `SITE_URL` in the ConfigMap to the public `https://` origin so booking links work.
+- **Registry**: CI publishes to `ghcr.io/<owner>/<repo>` (see §4), then set `newTag` in `k8s/overlays/prod` and `kubectl apply -k k8s/overlays/prod`. This package is currently **Public** (anonymous pull verified from the cluster); if you make it private, add an `imagePullSecret` — a commented example is in `k8s/base/deployment.yaml`.
+- **Ingress/TLS**: no Ingress manifest is shipped — add one for your controller (`nginx-ingress`, `traefik`, cloud LB) terminating TLS and forwarding to `svc/waxora`. Set `SITE_URL` in the prod overlay to the public `https://` origin so booking links work.
 - **Secrets**: use your platform's secret store (Sealed Secrets, External Secrets, cloud KMS) — never commit `waxora-secrets`.
 - **HPA**: not enabled. The cluster used for testing has no `metrics-server`, and CPU-based autoscaling is not yet justified at this scale.
 - **Rolling updates**: `maxUnavailable: 0` / `maxSurge: 1` — verified zero-downtime (Service never dropped below 2 ready endpoints during an image update).
@@ -205,8 +200,8 @@ Auth uses the built-in `GITHUB_TOKEN` (`packages: write`); no PAT is needed.
 
 ```bash
 git tag v1.0.0 && git push origin v1.0.0     # -> ghcr.io/<owner>/waxora:v1.0.0
-kubectl set image deployment/waxora \
-  waxora=ghcr.io/<owner>/waxora:v1.0.0 -n waxora
+# set newTag: v1.0.0 in k8s/overlays/prod/kustomization.yaml, then
+kubectl apply -k k8s/overlays/prod
 kubectl rollout status deployment/waxora -n waxora
 ```
 
