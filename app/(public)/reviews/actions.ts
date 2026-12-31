@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { isRateLimited, RATE_LIMIT_MESSAGE } from "@/lib/abuse-protection";
+import { HONEYPOT_FIELD } from "@/lib/honeypot";
 import { getBusinessTimeZone, getDateInTimeZone } from "@/lib/booking-policy";
 import type { FormSubmissionState } from "@/lib/contact";
 
@@ -25,6 +27,10 @@ export async function submitReview(
   _prevState: FormSubmissionState,
   formData: FormData
 ): Promise<FormSubmissionState> {
+  if (getTrimmedString(formData, HONEYPOT_FIELD)) {
+    return { error: null, success: true };
+  }
+
   const customerName = getTrimmedString(formData, "name");
   const service = getTrimmedString(formData, "service");
   const reviewText = getTrimmedString(formData, "review_text");
@@ -44,6 +50,10 @@ export async function submitReview(
       error: "Review must be between 10 and 1500 characters.",
       success: false,
     };
+  }
+
+  if (await isRateLimited("review")) {
+    return { error: RATE_LIMIT_MESSAGE, success: false };
   }
 
   const supabase = await createClient();

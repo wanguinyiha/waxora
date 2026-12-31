@@ -100,6 +100,10 @@ docker compose down
 
 All replicas share one Supabase, so a database outage marks every pod unready and takes the whole site offline, including pages that could otherwise still be served. To keep serving through outages, point `readinessProbe` back at `/api/health`.
 
+### Form abuse protection
+
+Booking, contact and review forms have a hidden honeypot field and allow 5 submissions per 10 minutes per client IP. The counter is in memory (per replica, reset on restart) and reads the last `X-Forwarded-For` entry, so it assumes exactly one trusted proxy in front of the app. Without a proxy the header can be spoofed; behind two, all visitors share one limit. Use a shared store or an edge/WAF limit for stronger guarantees.
+
 ---
 
 ## 3. Kubernetes
