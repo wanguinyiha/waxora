@@ -22,10 +22,13 @@ Other scripts:
 npm run build      # production build
 npm run start      # serve the production build
 npm run lint       # eslint (Next 16 removed `next lint`)
+npm run test:e2e   # Playwright smoke test (first run: npx playwright install chromium)
 npm run seed:admin # creates/updates the admin user (needs SEED_ADMIN_* env vars)
 ```
 
 Supabase schema/seed SQL lives in `supabase/`; apply new migrations before deploying the code that relies on them.
+
+The smoke test builds the app and runs it against a local Supabase stub with mail pointed at a closed port, so it needs no credentials and touches no real data. It leaves that stub build in `.next/`; run `npm run build` again before `npm run start`.
 
 ### Environment variables
 
@@ -175,7 +178,8 @@ kubectl delete ns waxora       # full teardown
 `.github/workflows/docker.yml` runs on every push to `main`, on `v*` tags, and on pull requests:
 
 1. `verify` — `npm ci` → `npm run lint` → `npx tsc --noEmit`
-2. `image` — multi-stage Docker build, pushed to `ghcr.io/<owner>/<repo>` (build cache in the Actions cache)
+2. `smoke` — Playwright smoke test (home, health, booking, `/admin` redirect)
+3. `image` — multi-stage Docker build, pushed to `ghcr.io/<owner>/<repo>` (build cache in the Actions cache)
 
 Tags produced by `docker/metadata-action`:
 
