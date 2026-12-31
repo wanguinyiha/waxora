@@ -8,6 +8,13 @@ test("home page and health endpoints respond", async ({ page, request }) => {
 
   expect((await request.get("/api/health")).status()).toBe(200);
   expect((await request.get("/api/ready")).status()).toBe(200);
+
+  const photo = encodeURIComponent(
+    "/images/studio/photo-1522337360788-8b13dee7a37e.jpg"
+  );
+  expect(
+    (await request.get(`/_next/image?url=${photo}&w=640&q=75`)).status()
+  ).toBe(200);
 });
 
 test("a customer can request a booking", async ({ page, request }) => {
