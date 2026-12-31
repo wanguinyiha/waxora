@@ -91,9 +91,14 @@ docker compose down
 
 `docker-compose.yml` defines a single `web` service (build args from `.env`, `env_file: .env`, port `3000:3000`, `restart: unless-stopped`). It is intentionally **not** a dev loop — use `npm run dev` for development.
 
-### Health check endpoint
+### Health endpoints
 
-`GET /api/health` → `200 {"status":"ok","uptime":<seconds>}` with `cache-control: no-store`. Used by the Docker `HEALTHCHECK` and by the Kubernetes liveness/readiness/startup probes.
+| Endpoint | Answers | Used by |
+| --- | --- | --- |
+| `GET /api/health` | `200` while the process is up | Docker `HEALTHCHECK`, Kubernetes startup and liveness probes |
+| `GET /api/ready` | `200` if Supabase answers within 2s, else `503` | Kubernetes readiness probe |
+
+All replicas share one Supabase, so a database outage marks every pod unready and takes the whole site offline, including pages that could otherwise still be served. To keep serving through outages, point `readinessProbe` back at `/api/health`.
 
 ---
 
@@ -143,7 +148,7 @@ kubectl set image deployment/waxora waxora=waxora:latest -n waxora
 ### Manifest/security characteristics (verified)
 
 - 2 replicas, `maxUnavailable: 0` → rolling update with no dropped requests
-- probes: `startupProbe` 5s×30, `readinessProbe` 10s×3, `livenessProbe` 20s×3 on `/api/health`
+- probes: `startupProbe` 5s×30 and `livenessProbe` 20s×3 on `/api/health`, `readinessProbe` 10s×3 on `/api/ready`
 - `securityContext`: `runAsNonRoot`, `runAsUser/Group: 1000`, `fsGroup: 1000`, `seccompProfile: RuntimeDefault`
 - container: `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `capabilities.drop: [ALL]`
 - writable paths are `emptyDir` volumes at `/app/.next/cache` (256Mi) and `/tmp` (64Mi)
