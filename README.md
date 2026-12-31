@@ -6,6 +6,13 @@ Single-business marketing + booking site built with **Next.js 16 (App Router, st
 - Booking: request flow, confirmation and management links (email via SMTP)
 - Admin app at `/admin` (auth-protected via `middleware.ts`)
 
+```mermaid
+flowchart LR
+  B[Browser] --> I[Ingress / TLS] --> W["Waxora (Next.js)"]
+  W --> S[(Supabase)]
+  W --> M[SMTP]
+```
+
 ---
 
 ## 1. Local development (no Docker)
