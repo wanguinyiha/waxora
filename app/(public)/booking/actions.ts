@@ -10,6 +10,7 @@ import {
   getManagementUrl,
   hashManagementToken,
 } from "@/lib/booking-management";
+import { isRateLimited, RATE_LIMIT_MESSAGE } from "@/lib/abuse-protection";
 import {
   BOOKING_OVERLAP_CODE,
   formatTimeForInput,
@@ -29,9 +30,14 @@ type CreateBookingInput = {
   notes: string | null;
   appointmentDate: string;
   startTime: string;
+  honeypot: string;
 };
 
 export async function createBooking(input: CreateBookingInput) {
+  if (input.honeypot) {
+    return { error: "Could not save your booking. Please try again.", managementUrl: null };
+  }
+
   const customerName = input.customerName.trim();
   const customerEmail = input.customerEmail.trim();
   const customerPhone = input.customerPhone.trim();
@@ -108,6 +114,10 @@ export async function createBooking(input: CreateBookingInput) {
   });
   if (!availability.available) {
     return { error: availability.error, managementUrl: null };
+  }
+
+  if (await isRateLimited("booking")) {
+    return { error: RATE_LIMIT_MESSAGE, managementUrl: null };
   }
 
   const managementToken = createManagementToken();
