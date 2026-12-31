@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   ACTIVE_BOOKING_STATUSES,
   ActiveBookingStatus,
+  BOOKING_OVERLAP_CODE,
   CUSTOMER_CHANGE_WINDOW_HOURS,
   formatTimeForInput,
   getBookingDuration,
@@ -433,6 +434,10 @@ export async function updateBookingForManagement(
     .in("status", ACTIVE_BOOKING_STATUSES)
     .select(bookingSelect)
     .maybeSingle();
+
+  if (error?.code === BOOKING_OVERLAP_CODE) {
+    return { booking: null, error: "That time has just been booked." };
+  }
 
   if (error || !updated) {
     return {

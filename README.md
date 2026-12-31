@@ -25,7 +25,7 @@ npm run lint       # eslint (Next 16 removed `next lint`)
 npm run seed:admin # creates/updates the admin user (needs SEED_ADMIN_* env vars)
 ```
 
-Supabase schema/seed SQL lives in `supabase/`.
+Supabase schema/seed SQL lives in `supabase/`; apply new migrations before deploying the code that relies on them.
 
 ### Environment variables
 
