@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from "node:crypto";
-import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -56,26 +55,40 @@ export function isValidManagementToken(token: string): boolean {
   return /^[a-f0-9]{64}$/.test(token);
 }
 
-export async function getSiteUrl(): Promise<string> {
-  const configuredUrl = process.env.NEXT_PUBLIC_SITE_URL;
-  if (configuredUrl) return configuredUrl.replace(/\/$/, "");
+/**
+ * Public origin used for links in emails. Read at runtime so one image can be
+ * deployed to any environment. It is never derived from request headers, which
+ * a client controls (host-header injection).
+ */
+export function getSiteUrl(): string | null {
+  const configured = process.env.SITE_URL;
 
-  try {
-    const requestHeaders = await headers();
-    const host =
-      requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
-    const protocol =
-      requestHeaders.get("x-forwarded-proto") ??
-      (host?.includes("localhost") ? "http" : "https");
-    return host ? `${protocol}://${host}` : "http://localhost:3000";
-  } catch {
+  if (configured) {
+    try {
+      const url = new URL(configured);
+      if (url.protocol === "https:" || url.protocol === "http:") {
+        return url.origin;
+      }
+    } catch {
+      // Reported below.
+    }
+  } else if (process.env.NODE_ENV === "development") {
     return "http://localhost:3000";
   }
+
+  console.error(
+    "SITE_URL is missing or invalid; emails will be sent without a management link."
+  );
+  return null;
 }
 
-export async function getManagementUrl(token: string): Promise<string> {
-  const siteUrl = await getSiteUrl();
-  return `${siteUrl}/booking/manage/${token}`;
+export function getManagementPath(token: string): string {
+  return `/booking/manage/${token}`;
+}
+
+export function getManagementUrl(token: string): string | undefined {
+  const siteUrl = getSiteUrl();
+  return siteUrl ? `${siteUrl}${getManagementPath(token)}` : undefined;
 }
 
 function getServiceClient() {
