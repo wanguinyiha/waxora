@@ -153,13 +153,23 @@ kubectl delete ns waxora
 
 ---
 
+## Netlify
+
+Netlify builds the app from the repository, so the Docker image and Kubernetes manifests are not used there.
+
+- Set in the site's environment variables: the `NEXT_PUBLIC_SUPABASE_*` pair, `SITE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SMTP_*`, `ADMIN_NOTIFICATION_EMAIL` and `CRON_SECRET`. Redeploy after changing them.
+- `netlify/functions/email-retry.mts` retries failed booking emails every 15 minutes, on published deploys only.
+- The form rate limit uses Netlify's client IP header. It is counted per function instance, so treat it as a light deterrent.
+
+---
+
 ## Forms & Email
 
 **Abuse protection:** booking, contact and review forms have a hidden honeypot field and allow 5 submissions per 10 minutes per client IP. The counter is in memory (per replica, reset on restart) and reads the last `X-Forwarded-For` entry, so it assumes exactly one trusted proxy in front of the app. Without a proxy the header can be spoofed; behind two, all visitors share one limit.
 
 **Email retries:** a booking email that fails to send is queued in `email_outbox` (migration `010`), encrypted with a key derived from `SUPABASE_SERVICE_ROLE_KEY`; rotating that key drops whatever is pending. `POST /api/email/retry` with `Authorization: Bearer $CRON_SECRET` resends what is due, up to 5 attempts (waiting 5, 15, 60 and 240 minutes between them), and discards emails whose booking has since changed. A send that times out after the mail server accepted it can arrive twice. Contact-form emails are not queued.
 
-Kubernetes runs the retry every 5 minutes. Docker and Compose have no scheduler, so call it from cron:
+Netlify and Kubernetes schedule the retry themselves. Docker and Compose have no scheduler, so call it from cron:
 
 ```bash
 curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/email/retry

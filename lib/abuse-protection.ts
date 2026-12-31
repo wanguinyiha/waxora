@@ -11,9 +11,18 @@ export const RATE_LIMIT_MESSAGE =
 const submissions = new Map<string, number[]>();
 
 async function getClientIp(): Promise<string> {
+  const requestHeaders = await headers();
+
+  // Netlify sets this itself. Anywhere else a client could send it, so it is
+  // only trusted in Netlify builds.
+  if (process.env.BUILT_ON_NETLIFY) {
+    const ip = requestHeaders.get("x-nf-client-connection-ip");
+    if (ip) return ip;
+  }
+
   // The last entry is the one appended by the closest proxy; earlier entries
   // are whatever the client chose to send.
-  const forwarded = (await headers()).get("x-forwarded-for");
+  const forwarded = requestHeaders.get("x-forwarded-for");
   return forwarded?.split(",").at(-1)?.trim() || "unknown";
 }
 

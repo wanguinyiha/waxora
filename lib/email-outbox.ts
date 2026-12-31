@@ -27,6 +27,8 @@ type QueuedEmail = { kind: BookingEmailKind; input: BookingEmailInput };
 
 const MAX_ATTEMPTS = 5;
 const BATCH_SIZE = 10;
+// Netlify cuts scheduled runs off at 30s; leave room for the last send.
+const TIME_BUDGET_MS = 15_000;
 // Wait after the 1st, 2nd, 3rd and 4th failed retry.
 const RETRY_DELAY_MINUTES = [5, 15, 60, 240];
 
@@ -92,6 +94,7 @@ export async function processEmailOutbox(
 ) {
   const supabase = createAdminClient();
   const result = { sent: 0, dropped: 0, failed: 0 };
+  const deadline = Date.now() + TIME_BUDGET_MS;
 
   const { data: due, error } = await supabase
     .from("email_outbox")
@@ -107,6 +110,9 @@ export async function processEmailOutbox(
   };
 
   for (const row of due ?? []) {
+    // Whatever is left stays due for the next run.
+    if (Date.now() > deadline) break;
+
     const attempts = row.attempts + 1;
     const delay = RETRY_DELAY_MINUTES[row.attempts] ?? 0;
 
