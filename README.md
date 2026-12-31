@@ -211,6 +211,6 @@ kubectl rollout status deployment/waxora -n waxora
 
 ## Known Notes
 
-- **Audit:** `next@16.3.8` and `nodemailer@10.0.16` resolve previous advisories. `npm audit` still flags `braces` (high, dev-only via `eslint-config-next` → `fast-glob`); it is absent from `next/standalone` and the image, and no non-breaking patch exists yet.
+- **Audit:** `npm audit --omit=dev` is clean with `next@16.4.6` and `nodemailer@10.6.11`. A full `npm audit` still reports advisories in development tooling (the lint chain), which is not shipped in `next/standalone` or the image.
 - **Seed credentials:** `scripts/seed-admin.ts` reads `SEED_ADMIN_*` from env; rotate any credentials committed historically.
 - **Images:** the seeded gallery/hero photos (from Unsplash) ship in `public/images/studio/`; migration `011` points the database at them, and must run only after that release is deployed. Other remote Unsplash images are still optimized on the fly and can hit Next's ~7s timeout (`504` on `/_next/image`).
