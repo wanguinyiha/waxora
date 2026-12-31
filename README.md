@@ -179,7 +179,7 @@ kubectl delete ns waxora       # full teardown
 
 1. `verify` — `npm ci` → `npm run lint` → `npx tsc --noEmit`
 2. `smoke` — Playwright smoke test (home, health, booking, `/admin` redirect)
-3. `image` — multi-stage Docker build, pushed to `ghcr.io/<owner>/<repo>` (build cache in the Actions cache)
+3. `image` — multi-stage Docker build, pushed to `ghcr.io/<owner>/<repo>` (build cache in the Actions cache), then a Trivy scan that fails the run on fixable HIGH/CRITICAL findings (after the image is already published)
 
 Tags produced by `docker/metadata-action`:
 
