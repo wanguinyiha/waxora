@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { sendBookingCancelled, sendBookingConfirmed } from "@/lib/email";
 import { getBusinessTimeZone } from "@/lib/booking-management";
-import { getDateInTimeZone } from "@/lib/booking-policy";
+import { BOOKING_OVERLAP_CODE, getDateInTimeZone } from "@/lib/booking-policy";
 import type { BookingStatus } from "@/lib/types";
 
 const bookingStatuses: BookingStatus[] = [
@@ -97,6 +97,10 @@ export async function updateBookingStatus(
     .from("bookings")
     .update({ status })
     .eq("id", bookingId);
+
+  if (error?.code === BOOKING_OVERLAP_CODE) {
+    return { error: "Another active booking already overlaps that time." };
+  }
 
   if (error) {
     return { error: error.message };

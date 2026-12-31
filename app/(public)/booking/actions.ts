@@ -11,6 +11,7 @@ import {
   hashManagementToken,
 } from "@/lib/booking-management";
 import {
+  BOOKING_OVERLAP_CODE,
   formatTimeForInput,
   getDateTimeInTimeZone,
   isValidDateString,
@@ -127,7 +128,12 @@ export async function createBooking(input: CreateBookingInput) {
     management_token_expires_at: managementTokenExpiresAt,
   });
 
+  if (error?.code === BOOKING_OVERLAP_CODE) {
+    return { error: "That time has just been booked.", managementUrl: null };
+  }
+
   if (error) {
+    console.error("Failed to save booking:", error);
     return { error: "Could not save your booking. Please try again.", managementUrl: null };
   }
 
