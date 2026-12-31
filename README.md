@@ -49,6 +49,7 @@ The smoke test builds the app and runs it against a local Supabase stub with mai
 | `NEXT_DEPLOYMENT_ID` | build time | optional build id. Must be alphanumeric, `-` or `_` (**no dots** — `1.0.1` is rejected by Next) |
 | `SUPABASE_SERVICE_ROLE_KEY` | **runtime** | server-only secret, never a build arg |
 | `SMTP_*`, `ADMIN_NOTIFICATION_EMAIL` | runtime | optional; contact-form emails are skipped if unset |
+| `CRON_SECRET` | runtime | secret for the email retry job; the retry endpoint is disabled if unset |
 | `BUSINESS_TIMEZONE` | runtime | fallback timezone for booking policy |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | `npm run seed:admin` only | never present in an image |
 
@@ -114,6 +115,16 @@ All replicas share one Supabase, so a database outage marks every pod unready an
 
 Booking, contact and review forms have a hidden honeypot field and allow 5 submissions per 10 minutes per client IP. The counter is in memory (per replica, reset on restart) and reads the last `X-Forwarded-For` entry, so it assumes exactly one trusted proxy in front of the app. Without a proxy the header can be spoofed; behind two, all visitors share one limit. Use a shared store or an edge/WAF limit for stronger guarantees.
 
+### Email retries
+
+A booking email that fails to send is queued in `email_outbox` (migration `010`), encrypted with a key derived from `SUPABASE_SERVICE_ROLE_KEY`; rotating that key drops whatever is pending. `POST /api/email/retry` with `Authorization: Bearer $CRON_SECRET` resends what is due, up to 5 attempts (waiting 5, 15, 60 and 240 minutes between them), and discards emails whose booking has since changed. A send that times out after the mail server accepted it can arrive twice. Contact-form emails are not queued.
+
+Kubernetes runs this every 5 minutes (`k8s/base/cronjob.yaml`). Docker and Compose have no scheduler, so call the endpoint from cron:
+
+```bash
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/email/retry
+```
+
 ---
 
 ## 3. Kubernetes
@@ -122,7 +133,7 @@ Manifests use Kustomize:
 
 | Path | Purpose |
 | --- | --- |
-| `k8s/base/` | namespace, ConfigMap, 2-replica `Deployment` (probes, resources, security context), `ClusterIP` Service `80 → 3000` |
+| `k8s/base/` | namespace, ConfigMap, 2-replica `Deployment` (probes, resources, security context), `ClusterIP` Service `80 → 3000`, email retry `CronJob` |
 | `k8s/overlays/local/` | `SITE_URL` for `kubectl port-forward` |
 | `k8s/overlays/prod/` | production `SITE_URL` and image tag (edit both before applying) |
 
@@ -131,7 +142,8 @@ Manifests use Kustomize:
 ```bash
 kubectl create secret generic waxora-secrets -n waxora \
   --from-literal=SUPABASE_SERVICE_ROLE_KEY=... \
-  --from-literal=SMTP_PASSWORD=...
+  --from-literal=SMTP_PASSWORD=... \
+  --from-literal=CRON_SECRET=...
 ```
 
 ### Local (Docker Desktop) smoke test
@@ -139,7 +151,8 @@ kubectl create secret generic waxora-secrets -n waxora \
 ```bash
 kubectl apply -k k8s/overlays/local   # image ghcr.io/wanguinyiha/waxora:latest pulls anonymously (package is Public)
 kubectl create secret generic waxora-secrets -n waxora \
-  --from-literal=SUPABASE_SERVICE_ROLE_KEY=... --from-literal=SMTP_PASSWORD=...
+  --from-literal=SUPABASE_SERVICE_ROLE_KEY=... --from-literal=SMTP_PASSWORD=... \
+  --from-literal=CRON_SECRET=...
 kubectl rollout status deployment/waxora -n waxora
 kubectl port-forward svc/waxora 8080:80 -n waxora
 ```

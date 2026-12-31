@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { STUB_URL } from "./env.mjs";
+import { appEnv, STUB_URL } from "./env.mjs";
 
 test("home page and health endpoints respond", async ({ page, request }) => {
   const home = await page.goto("/");
@@ -34,13 +34,24 @@ test("a customer can request a booking", async ({ page, request }) => {
     page.getByRole("link", { name: "Manage appointment" })
   ).toHaveAttribute("href", /^\/booking\/manage\/[a-f0-9]{64}$/);
 
-  const inserts = await (await request.get(`${STUB_URL}/__inserts`)).json();
-  expect(inserts).toContainEqual(
-    expect.objectContaining({
-      table: "bookings",
-      row: expect.objectContaining({ appointment_date: date }),
-    })
+  const table = async (name: string) =>
+    (await request.get(`${STUB_URL}/__tables/${name}`)).json();
+  expect(await table("bookings")).toContainEqual(
+    expect.objectContaining({ appointment_date: date })
   );
+
+  // Mail is down, so the confirmation is queued, without a readable link.
+  const [queued] = await table("email_outbox");
+  expect(queued.payload).not.toContain("/booking/manage/");
+
+  expect((await request.post("/api/email/retry")).status()).toBe(401);
+  const retry = await request.post("/api/email/retry", {
+    headers: { authorization: `Bearer ${appEnv.CRON_SECRET}` },
+  });
+  expect(await retry.json()).toEqual({ sent: 0, dropped: 0, failed: 1 });
+  expect(await table("email_outbox")).toEqual([
+    expect.objectContaining({ attempts: 1 }),
+  ]);
 });
 
 test("/admin redirects signed-out visitors to login", async ({ page }) => {

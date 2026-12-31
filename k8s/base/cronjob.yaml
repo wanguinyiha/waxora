@@ -1,0 +1,77 @@
+# Resends booking emails that failed (POST /api/email/retry).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: waxora-email-retry
+  namespace: waxora
+  labels:
+    app: waxora-email-retry
+    app.kubernetes.io/part-of: waxora
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 240
+      template:
+        metadata:
+          # Must not be `app: waxora`, or the Service would route traffic here.
+          labels:
+            app: waxora-email-retry
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: email-retry
+              image: ghcr.io/wanguinyiha/waxora:latest
+              imagePullPolicy: IfNotPresent
+              command:
+                - node
+                - -e
+                - |
+                  const secret = process.env.CRON_SECRET;
+                  if (!secret) {
+                    console.log("CRON_SECRET is not set; nothing to do.");
+                    process.exit(0);
+                  }
+                  fetch("http://waxora/api/email/retry", {
+                    method: "POST",
+                    headers: { authorization: "Bearer " + secret },
+                  })
+                    .then(async (response) => {
+                      console.log(response.status, await response.text());
+                      process.exit(response.ok ? 0 : 1);
+                    })
+                    .catch((error) => {
+                      console.error(error);
+                      process.exit(1);
+                    });
+              env:
+                - name: CRON_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: waxora-secrets
+                      key: CRON_SECRET
+                      optional: true
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 200m
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
