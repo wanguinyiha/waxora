@@ -6,6 +6,7 @@ import {
   checkBookingSlotAvailability,
   createManagementToken,
   getBookingDateBounds,
+  getManagementPath,
   getManagementUrl,
   hashManagementToken,
 } from "@/lib/booking-management";
@@ -130,7 +131,6 @@ export async function createBooking(input: CreateBookingInput) {
     return { error: "Could not save your booking. Please try again.", managementUrl: null };
   }
 
-  const managementUrl = await getManagementUrl(managementToken);
   await sendBookingConfirmation({
     customerName,
     customerEmail,
@@ -138,8 +138,8 @@ export async function createBooking(input: CreateBookingInput) {
     appointmentDate: input.appointmentDate,
     startTime,
     endTime,
-    managementUrl,
+    managementUrl: getManagementUrl(managementToken),
   });
 
-  return { error: null, managementUrl };
+  return { error: null, managementUrl: getManagementPath(managementToken) };
 }

@@ -35,14 +35,14 @@ Supabase schema/seed SQL lives in `supabase/`.
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | **build time** | inlined into the JS bundle and `middleware` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | **build time** | inlined (safe, publishable by design) |
-| `NEXT_PUBLIC_SITE_URL` | **build time** | canonical origin used in booking emails. Set to the real origin for production images, otherwise the request `Host` header is used (host-header injection risk) |
+| `SITE_URL` | **runtime** | canonical origin for booking links in emails. Never derived from request headers; if unset in production, emails carry no management link |
 | `NEXT_DEPLOYMENT_ID` | build time | optional build id. Must be alphanumeric, `-` or `_` (**no dots** — `1.0.1` is rejected by Next) |
 | `SUPABASE_SERVICE_ROLE_KEY` | **runtime** | server-only secret, never a build arg |
 | `SMTP_*`, `ADMIN_NOTIFICATION_EMAIL` | runtime | optional; contact-form emails are skipped if unset |
 | `BUSINESS_TIMEZONE` | runtime | fallback timezone for booking policy |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | `npm run seed:admin` only | never present in an image |
 
-Build-time vs runtime matters for containers: `NEXT_PUBLIC_*` must be passed as **Docker build args**, everything else is injected at **run time** (env file / ConfigMap / Secret).
+Build-time vs runtime matters for containers: `NEXT_PUBLIC_*` must be passed as **Docker build args**, everything else is injected at **run time** (env file / ConfigMap / Secret). One image can therefore move between environments that share a Supabase project; a different Supabase project still needs its own build.
 
 ---
 
@@ -56,7 +56,6 @@ Build-time vs runtime matters for containers: `NEXT_PUBLIC_*` must be passed as 
 docker build -t waxora:latest \
   --build-arg NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co \
   --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_... \
-  --build-arg NEXT_PUBLIC_SITE_URL=https://waxora.example.com \
   --build-arg NEXT_DEPLOYMENT_ID=$(git rev-parse --short HEAD) \
   .
 ```
@@ -68,7 +67,7 @@ The multi-stage build (`deps` → `builder` → `runner`) produces a `node:24-al
 ```bash
 docker run --rm -p 3000:3000 \
   --env-file .env \
-  -e NEXT_PUBLIC_SITE_URL=http://localhost:3000 \
+  -e SITE_URL=http://localhost:3000 \
   waxora:latest
 ```
 
@@ -136,7 +135,7 @@ kubectl set image deployment/waxora waxora=waxora:latest -n waxora
 ### Production notes
 
 - **Registry**: CI publishes to `ghcr.io/<owner>/<repo>` (see §4), then `kubectl set image deployment/waxora waxora=ghcr.io/<owner>/<repo>:<tag> -n waxora`. This package is currently **Public** (anonymous pull verified from the cluster); if you make it private, add an `imagePullSecret` — a commented example is in `deployment.yaml`.
-- **Ingress/TLS**: no Ingress manifest is shipped — add one for your controller (`nginx-ingress`, `traefik`, cloud LB) terminating TLS and forwarding to `svc/waxora`. Set `NEXT_PUBLIC_SITE_URL` to the public `https://` origin at **build** time so booking links are canonical.
+- **Ingress/TLS**: no Ingress manifest is shipped — add one for your controller (`nginx-ingress`, `traefik`, cloud LB) terminating TLS and forwarding to `svc/waxora`. Set `SITE_URL` in the ConfigMap to the public `https://` origin so booking links work.
 - **Secrets**: use your platform's secret store (Sealed Secrets, External Secrets, cloud KMS) — never commit `waxora-secrets`.
 - **HPA**: not enabled. The cluster used for testing has no `metrics-server`, and CPU-based autoscaling is not yet justified at this scale.
 - **Rolling updates**: `maxUnavailable: 0` / `maxSurge: 1` — verified zero-downtime (Service never dropped below 2 ready endpoints during an image update).
@@ -184,7 +183,6 @@ GitHub → *Settings → Secrets and variables → Actions → Variables* → ad
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-- `NEXT_PUBLIC_SITE_URL` — **the real production origin** (e.g. `https://waxora.example.com`); release images bake this into booking links
 
 Until they are set, the `image` job fails fast with a message naming the missing variables
 (`verify` still passes — release builds must never publish with empty public config).

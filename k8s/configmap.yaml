@@ -11,6 +11,8 @@ metadata:
   labels:
     app: waxora
 data:
+  # Public origin for booking links; matches the port-forward in the README.
+  SITE_URL: "http://localhost:8080"
   BUSINESS_TIMEZONE: "Africa/Nairobi"
   SMTP_HOST: "smtp.example.com"
   SMTP_PORT: "587"
