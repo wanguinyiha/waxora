@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // Set at build time (git SHA) so rolling updates detect version skew.
   deploymentId: process.env.NEXT_DEPLOYMENT_ID,
+  // Netlify sets NETLIFY during its builds only, so record it for runtime.
+  env: { BUILT_ON_NETLIFY: process.env.NETLIFY ?? "" },
   allowedDevOrigins: ["192.168.0.106"],
   images: {
     remotePatterns: [
